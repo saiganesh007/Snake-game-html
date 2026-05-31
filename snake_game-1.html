@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake Game</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Share+Tech+Mono&display=swap');
+
+  :root {
+    --bg: #050a05;
+    --grid: #0d1f0d;
+    --snake-head: #39ff14;
+    --snake-body: #1a8c00;
+    --snake-outline: #00ff41;
+    --food-color: #ff3c3c;
+    --food-glow: #ff0000;
+    --score-color: #39ff14;
+    --border: #1aff1a;
+    --text-dim: #2a5c2a;
+    --flash: #ffffff;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Press Start 2P', monospace;
+    overflow: hidden;
+    position: relative;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.15) 2px,
+      rgba(0,0,0,0.15) 4px
+    );
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.7) 100%);
+    pointer-events: none;
+    z-index: 99;
+  }
+
+  .title {
+    font-size: clamp(10px, 2.5vw, 22px);
+    color: var(--snake-head);
+    text-shadow: 0 0 10px var(--snake-head), 0 0 30px rgba(57,255,20,0.4);
+    letter-spacing: 4px;
+    margin-bottom: 14px;
+    animation: flicker 6s infinite;
+  }
+
+  @keyframes flicker {
+    0%,95%,100% { opacity: 1; }
+    96% { opacity: 0.7; }
+    97% { opacity: 1; }
+    98% { opacity: 0.5; }
+    99% { opacity: 1; }
+  }
+
+  .scoreboard {
+    display: flex;
+    gap: 30px;
+    margin-bottom: 12px;
+    font-size: clamp(7px, 1.4vw, 11px);
+  }
+
+  .score-item {
+    color: var(--text-dim);
+    letter-spacing: 1px;
+  }
+
+  .score-item span {
+    color: var(--score-color);
+    text-shadow: 0 0 8px var(--score-color);
+  }
+
+  .game-wrapper {
+    position: relative;
+    border: 2px solid var(--border);
+    box-shadow:
+      0 0 0 1px #003300,
+      0 0 20px rgba(26,255,26,0.3),
+      0 0 60px rgba(26,255,26,0.1),
+      inset 0 0 40px rgba(0,0,0,0.8);
+  }
+
+  canvas {
+    display: block;
+    background: var(--grid);
+    image-rendering: pixelated;
+  }
+
+  .corner {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-color: var(--border);
+    border-style: solid;
+  }
+  .corner.tl { top: -4px; left: -4px; border-width: 2px 0 0 2px; }
+  .corner.tr { top: -4px; right: -4px; border-width: 2px 2px 0 0; }
+  .corner.bl { bottom: -4px; left: -4px; border-width: 0 0 2px 2px; }
+  .corner.br { bottom: -4px; right: -4px; border-width: 0 2px 2px 0; }
+
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,0,0.85);
+    gap: 20px;
+    z-index: 10;
+  }
+
+  .overlay h2 {
+    font-size: clamp(10px, 2.2vw, 18px);
+    color: var(--snake-head);
+    text-shadow: 0 0 15px var(--snake-head);
+    text-align: center;
+    letter-spacing: 2px;
+  }
+
+  .overlay p {
+    font-size: clamp(6px, 1.2vw, 9px);
+    color: #4aaa4a;
+    letter-spacing: 1px;
+    text-align: center;
+    line-height: 2;
+  }
+
+  .overlay .final-score {
+    font-size: clamp(8px, 1.6vw, 12px);
+    color: var(--food-color);
+    text-shadow: 0 0 10px var(--food-color);
+  }
+
+  .start-btn {
+    margin-top: 8px;
+    padding: 10px 20px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: clamp(7px, 1.3vw, 10px);
+    color: var(--bg);
+    background: var(--snake-head);
+    border: none;
+    cursor: pointer;
+    letter-spacing: 1px;
+    box-shadow: 0 4px 0 #1a7a00, 0 0 20px rgba(57,255,20,0.5);
+    transition: transform 0.1s, box-shadow 0.1s;
+    text-transform: uppercase;
+  }
+
+  .start-btn:hover {
+    background: #4fff2a;
+    box-shadow: 0 4px 0 #1a7a00, 0 0 30px rgba(57,255,20,0.8);
+  }
+
+  .start-btn:active {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #1a7a00, 0 0 15px rgba(57,255,20,0.4);
+  }
+
+  .controls {
+    margin-top: 12px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: clamp(8px, 1.3vw, 11px);
+    color: var(--text-dim);
+    text-align: center;
+    letter-spacing: 1px;
+    line-height: 1.9;
+  }
+
+  .blink {
+    animation: blink 1s step-end infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .level-badge {
+    font-size: clamp(6px, 1vw, 8px);
+    color: #ffd700;
+    text-shadow: 0 0 8px #ffd700;
+    letter-spacing: 1px;
+  }
+
+  /* ── D-Pad Controller ───────────────────────────────────────────────────── */
+  .dpad-wrap {
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .dpad {
+    display: grid;
+    grid-template-columns: 52px 52px 52px;
+    grid-template-rows:    52px 52px 52px;
+    gap: 4px;
+  }
+
+  .dpad-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0a1f0a;
+    border: 2px solid #1aff1a44;
+    color: var(--snake-head);
+    font-size: 20px;
+    cursor: pointer;
+    border-radius: 6px;
+    box-shadow:
+      0 4px 0 #001a00,
+      inset 0 1px 0 rgba(57,255,20,0.15),
+      0 0 8px rgba(26,255,26,0.1);
+    transition: transform 0.08s, box-shadow 0.08s, background 0.08s;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .dpad-btn:hover {
+    background: #0f2e0f;
+    border-color: #1aff1a88;
+    box-shadow:
+      0 4px 0 #001a00,
+      inset 0 1px 0 rgba(57,255,20,0.25),
+      0 0 14px rgba(57,255,20,0.25);
+  }
+
+  .dpad-btn:active,
+  .dpad-btn.pressed {
+    transform: translateY(3px);
+    background: #163016;
+    box-shadow:
+      0 1px 0 #001a00,
+      inset 0 2px 4px rgba(0,0,0,0.5),
+      0 0 18px rgba(57,255,20,0.4);
+    border-color: var(--snake-head);
+    color: #fff;
+  }
+
+  /* grid placement */
+  .dpad-up    { grid-column: 2; grid-row: 1; border-radius: 8px 8px 4px 4px; }
+  .dpad-left  { grid-column: 1; grid-row: 2; border-radius: 8px 4px 4px 8px; }
+  .dpad-center{ grid-column: 2; grid-row: 2; background: #060f06; cursor: default;
+                border-color: #1aff1a22; border-radius: 4px; }
+  .dpad-right { grid-column: 3; grid-row: 2; border-radius: 4px 8px 8px 4px; }
+  .dpad-down  { grid-column: 2; grid-row: 3; border-radius: 4px 4px 8px 8px; }
+
+  /* center dot */
+  .dpad-center::after {
+    content: '';
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: #1aff1a22;
+    box-shadow: 0 0 6px #1aff1a33;
+  }
+
+  /* arrow SVG icons */
+  .dpad-btn svg {
+    width: 22px; height: 22px;
+    fill: currentColor;
+    filter: drop-shadow(0 0 4px currentColor);
+  }
+</style>
+</head>
+<body>
+
+<div class="title">◼ SNAKE ◼</div>
+<div class="scoreboard">
+  <div class="score-item">SCORE <span id="scoreDisplay">0</span></div>
+  <div class="score-item">BEST <span id="highDisplay">0</span></div>
+  <div class="level-badge" id="levelDisplay">LVL 1</div>
+</div>
+
+<div class="game-wrapper" id="gameWrapper">
+  <div class="corner tl"></div>
+  <div class="corner tr"></div>
+  <div class="corner bl"></div>
+  <div class="corner br"></div>
+  <canvas id="gameCanvas"></canvas>
+
+  <div class="overlay" id="startScreen">
+    <h2>SNAKE</h2>
+    <p>EAT FOOD. GROW LONG.<br>DON'T HIT WALLS OR YOURSELF.</p>
+    <button class="start-btn" onclick="startGame()">INSERT COIN</button>
+    <p class="controls">WASD or ARROW KEYS to move<br>P to pause</p>
+  </div>
+
+  <div class="overlay" id="gameOverScreen" style="display:none">
+    <h2>GAME OVER</h2>
+    <div class="final-score" id="finalScore"></div>
+    <button class="start-btn" onclick="startGame()">TRY AGAIN</button>
+  </div>
+
+  <div class="overlay" id="pauseScreen" style="display:none">
+    <h2 class="blink">PAUSED</h2>
+    <p>PRESS P TO CONTINUE</p>
+  </div>
+</div>
+
+<div class="dpad-wrap">
+  <div class="dpad">
+    <!-- Up -->
+    <button class="dpad-btn dpad-up"    id="btn-up"    aria-label="Up"    onpointerdown="dpadPress('up')"    onpointerup="dpadRelease('up')"    onpointerleave="dpadRelease('up')">
+      <svg viewBox="0 0 24 24"><path d="M12 5l-7 8h14z"/></svg>
+    </button>
+    <!-- Left -->
+    <button class="dpad-btn dpad-left"  id="btn-left"  aria-label="Left"  onpointerdown="dpadPress('left')"  onpointerup="dpadRelease('left')"  onpointerleave="dpadRelease('left')">
+      <svg viewBox="0 0 24 24"><path d="M5 12l8-7v14z"/></svg>
+    </button>
+    <!-- Center (decorative) -->
+    <div class="dpad-btn dpad-center"></div>
+    <!-- Right -->
+    <button class="dpad-btn dpad-right" id="btn-right" aria-label="Right" onpointerdown="dpadPress('right')" onpointerup="dpadRelease('right')" onpointerleave="dpadRelease('right')">
+      <svg viewBox="0 0 24 24"><path d="M19 12l-8 7V5z"/></svg>
+    </button>
+    <!-- Down -->
+    <button class="dpad-btn dpad-down"  id="btn-down"  aria-label="Down"  onpointerdown="dpadPress('down')"  onpointerup="dpadRelease('down')"  onpointerleave="dpadRelease('down')">
+      <svg viewBox="0 0 24 24"><path d="M12 19l7-8H5z"/></svg>
+    </button>
+  </div>
+</div>
+
+<script>
+// ─── Constants ────────────────────────────────────────────────────────────────
+const CELL = 20;
+const COLS = 29;
+const ROWS = 29;
+const W    = COLS * CELL;
+const H    = ROWS * CELL;
+
+// ─── Canvas setup ─────────────────────────────────────────────────────────────
+const canvas = document.getElementById('gameCanvas');
+const ctx    = canvas.getContext('2d');
+canvas.width  = W;
+canvas.height = H;
+
+// ─── roundRect polyfill (fixes compatibility in older browsers) ───────────────
+if (!CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    this.moveTo(x + r, y);
+    this.lineTo(x + w - r, y);
+    this.quadraticCurveTo(x + w, y, x + w, y + r);
+    this.lineTo(x + w, y + h - r);
+    this.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    this.lineTo(x + r, y + h);
+    this.quadraticCurveTo(x, y + h, x, y + h - r);
+    this.lineTo(x, y + r);
+    this.quadraticCurveTo(x, y, x + r, y);
+    this.closePath();
+    return this;
+  };
+}
+
+// ─── Responsive resize ────────────────────────────────────────────────────────
+function resize() {
+  const maxW  = Math.min(window.innerWidth * 0.94, 600);
+  const maxH  = Math.min(window.innerHeight * 0.72, 600);
+  const scale = Math.min(maxW / W, maxH / H);
+  canvas.style.width  = (W * scale) + 'px';
+  canvas.style.height = (H * scale) + 'px';
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ─── Game state ───────────────────────────────────────────────────────────────
+let snake, dir, nextDir, food, score, highScore = 0;
+let gameLoop, delay, paused, running, particles;
+let flashFrames = 0;
+
+const FOOD_COLORS = ['#ff3c3c', '#ff9d00', '#ff00cc', '#00cfff'];
+const FOOD_SHAPES = ['circle', 'square', 'diamond'];
+let foodColor, foodShape;
+
+// ─── Food helpers ─────────────────────────────────────────────────────────────
+function pickFood() {
+  foodColor = FOOD_COLORS[Math.floor(Math.random() * FOOD_COLORS.length)];
+  foodShape = FOOD_SHAPES[Math.floor(Math.random() * FOOD_SHAPES.length)];
+}
+
+function placeFood() {
+  let pos;
+  do {
+    pos = { x: Math.floor(Math.random() * COLS), y: Math.floor(Math.random() * ROWS) };
+  } while (snake.some(s => s.x === pos.x && s.y === pos.y));
+  food = pos;
+  pickFood();
+}
+
+// ─── HUD ──────────────────────────────────────────────────────────────────────
+function updateHUD() {
+  document.getElementById('scoreDisplay').textContent = score;
+  document.getElementById('highDisplay').textContent  = highScore;
+  const lvl = Math.floor(score / 50) + 1;
+  document.getElementById('levelDisplay').textContent = 'LVL ' + lvl;
+}
+
+// ─── Start / restart ──────────────────────────────────────────────────────────
+function startGame() {
+  document.getElementById('startScreen').style.display   = 'none';
+  document.getElementById('gameOverScreen').style.display = 'none';
+  document.getElementById('pauseScreen').style.display   = 'none';
+
+  snake     = [{ x: 14, y: 14 }, { x: 13, y: 14 }, { x: 12, y: 14 }];
+  dir       = { x: 1, y: 0 };   // FIX: always initialised before draw()
+  nextDir   = { x: 1, y: 0 };
+  score     = 0;
+  delay     = 130;
+  paused    = false;
+  running   = true;
+  particles = [];
+  flashFrames = 0;
+
+  placeFood();
+  updateHUD();
+
+  clearInterval(gameLoop);
+  gameLoop = setInterval(tick, delay);
+}
+
+// ─── Game tick (logic only – no draw call here) ───────────────────────────────
+// FIX: rendering is driven solely by the RAF loop (animLoop); tick() only
+//      updates state. This eliminates the double-draw / race condition.
+function tick() {
+  if (paused || !running) return;
+
+  dir = { ...nextDir };
+  const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+
+  // Wall collision
+  if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS) {
+    return endGame();
+  }
+
+  // Self collision
+  if (snake.some(s => s.x === head.x && s.y === head.y)) {
+    return endGame();
+  }
+
+  snake.unshift(head);
+
+  if (head.x === food.x && head.y === food.y) {
+    score += 10;
+    if (score > highScore) highScore = score;
+    spawnParticles(food.x * CELL + CELL / 2, food.y * CELL + CELL / 2, foodColor);
+    placeFood();
+    updateHUD();
+    delay = Math.max(50, delay - 1.5);
+    clearInterval(gameLoop);
+    gameLoop = setInterval(tick, delay);
+  } else {
+    snake.pop();
+  }
+}
+
+// ─── End game ─────────────────────────────────────────────────────────────────
+function endGame() {
+  running = false;
+  clearInterval(gameLoop);
+  flashFrames = 6;   // flash is rendered inside animLoop – no separate timeout needed
+  setTimeout(() => {
+    document.getElementById('finalScore').textContent =
+      'SCORE: ' + score + (score > 0 && score >= highScore ? '  \u2605 NEW BEST!' : '');
+    document.getElementById('gameOverScreen').style.display = 'flex';
+  }, 600);
+}
+
+// ─── Particles ────────────────────────────────────────────────────────────────
+function spawnParticles(px, py, color) {
+  for (let i = 0; i < 14; i++) {
+    const angle = (Math.PI * 2 / 14) * i + (Math.random() - 0.5) * 0.5;
+    const speed = 1.5 + Math.random() * 3;
+    particles.push({
+      x: px, y: py,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 1, color,
+      size: 2 + Math.random() * 3
+    });
+  }
+}
+
+// ─── Draw ─────────────────────────────────────────────────────────────────────
+// FIX: draw() is only called from animLoop – never from tick() or standalone.
+//      It guards against unintialised state so it's safe to call at any time.
+function draw() {
+  // Background
+  ctx.fillStyle = '#050f05';
+  ctx.fillRect(0, 0, W, H);
+
+  // Grid dots
+  ctx.fillStyle = '#0f1f0f';
+  for (let gx = 0; gx < COLS; gx++) {
+    for (let gy = 0; gy < ROWS; gy++) {
+      ctx.fillRect(gx * CELL + CELL / 2 - 1, gy * CELL + CELL / 2 - 1, 2, 2);
+    }
+  }
+
+  // Flash overlay (death animation – driven by animLoop counter)
+  if (flashFrames > 0) {
+    ctx.fillStyle = flashFrames % 2 === 0
+      ? 'rgba(255,255,255,0.12)'
+      : 'rgba(255,0,0,0.10)';
+    ctx.fillRect(0, 0, W, H);
+    flashFrames--;
+  }
+
+  // Guard: nothing more to draw until a game has started
+  if (!snake || !food) return;
+
+  // ── Particles ──
+  // FIX: update physics first, then filter dead ones, then render survivors.
+  for (const p of particles) {
+    p.x  += p.vx;
+    p.y  += p.vy;
+    p.vy += 0.12;
+    p.life -= 0.06;
+  }
+  particles = particles.filter(p => p.life > 0);
+
+  for (const p of particles) {
+    ctx.save();
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle   = p.color;
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur  = 6;
+    ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+    ctx.restore();
+  }
+
+  // ── Snake body ──
+  for (let i = snake.length - 1; i >= 1; i--) {
+    const s     = snake[i];
+    const t     = 1 - i / snake.length;
+    const alpha = 0.4 + t * 0.5;
+    ctx.fillStyle   = `rgba(26,140,0,${alpha})`;
+    ctx.strokeStyle = `rgba(0,255,65,${alpha * 0.5})`;
+    ctx.lineWidth   = 1;
+    const pad = 2;
+    ctx.beginPath();
+    ctx.roundRect(s.x * CELL + pad, s.y * CELL + pad, CELL - pad * 2, CELL - pad * 2, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    if (i % 3 === 0) {
+      ctx.fillStyle = `rgba(0,255,65,${alpha * 0.2})`;
+      ctx.fillRect(s.x * CELL + 6, s.y * CELL + 6, CELL - 12, CELL - 12);
+    }
+  }
+
+  // ── Snake head ──
+  const h = snake[0];
+  ctx.save();
+  ctx.shadowColor = '#39ff14';
+  ctx.shadowBlur  = 15;
+  ctx.fillStyle   = '#39ff14';
+  ctx.strokeStyle = '#00ff41';
+  ctx.lineWidth   = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(h.x * CELL + 1, h.y * CELL + 1, CELL - 2, CELL - 2, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  // Eyes – safe because dir is always set before draw() is called
+  ctx.fillStyle  = '#000';
+  ctx.shadowBlur = 0;
+  const eyeSize  = 3;
+  let e1, e2;
+  if      (dir.x ===  1) { e1 = [CELL-6, 5];      e2 = [CELL-6, CELL-8]; }
+  else if (dir.x === -1) { e1 = [3, 5];            e2 = [3, CELL-8]; }
+  else if (dir.y === -1) { e1 = [5, 3];            e2 = [CELL-8, 3]; }
+  else                   { e1 = [5, CELL-6];       e2 = [CELL-8, CELL-6]; }
+
+  ctx.fillRect(h.x * CELL + e1[0], h.y * CELL + e1[1], eyeSize, eyeSize);
+  ctx.fillRect(h.x * CELL + e2[0], h.y * CELL + e2[1], eyeSize, eyeSize);
+
+  // Eye shine
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(h.x * CELL + e1[0] + 1, h.y * CELL + e1[1], 1, 1);
+  ctx.fillRect(h.x * CELL + e2[0] + 1, h.y * CELL + e2[1], 1, 1);
+  ctx.restore();
+
+  // ── Food ──
+  const fx    = food.x * CELL + CELL / 2;
+  const fy    = food.y * CELL + CELL / 2;
+  const pulse = 0.85 + Math.sin(Date.now() / 200) * 0.15;
+
+  ctx.save();
+  ctx.shadowColor = foodColor;
+  ctx.shadowBlur  = 14;
+  ctx.fillStyle   = foodColor;
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth   = 1;
+
+  if (foodShape === 'circle') {
+    ctx.beginPath();
+    ctx.arc(fx, fy, (CELL / 2 - 3) * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (foodShape === 'square') {
+    const s2 = (CELL - 6) * pulse;
+    ctx.beginPath();
+    ctx.roundRect(fx - s2 / 2, fy - s2 / 2, s2, s2, 2);
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    // Diamond
+    const r = (CELL / 2 - 2) * pulse;
+    ctx.beginPath();
+    ctx.moveTo(fx,     fy - r);
+    ctx.lineTo(fx + r, fy);
+    ctx.lineTo(fx,     fy + r);
+    ctx.lineTo(fx - r, fy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Food shine
+  ctx.fillStyle  = 'rgba(255,255,255,0.4)';
+  ctx.shadowBlur = 0;
+  ctx.beginPath();
+  ctx.arc(fx - 2, fy - 3, 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+// ─── Master render loop ───────────────────────────────────────────────────────
+// FIX: single RAF loop owns all rendering.  tick() is logic-only.
+//      draw() has a null-guard so it's safe before startGame() is called.
+function animLoop() {
+  draw();
+  requestAnimationFrame(animLoop);
+}
+animLoop();   // start immediately – safe because draw() guards uninitialised state
+
+// ─── Keyboard controls ────────────────────────────────────────────────────────
+const DIRS = {
+  ArrowUp:    { x:  0, y: -1 }, w: { x:  0, y: -1 }, W: { x:  0, y: -1 },
+  ArrowDown:  { x:  0, y:  1 }, s: { x:  0, y:  1 }, S: { x:  0, y:  1 },
+  ArrowLeft:  { x: -1, y:  0 }, a: { x: -1, y:  0 }, A: { x: -1, y:  0 },
+  ArrowRight: { x:  1, y:  0 }, d: { x:  1, y:  0 }, D: { x:  1, y:  0 },
+};
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'p' || e.key === 'P') {
+    if (!running) return;
+    paused = !paused;
+    document.getElementById('pauseScreen').style.display = paused ? 'flex' : 'none';
+    return;
+  }
+  const d = DIRS[e.key];
+  if (!d) return;
+  e.preventDefault();
+  // FIX: guard against dir being undefined before game starts
+  if (!dir) return;
+  if (d.x !== 0 && d.x === -dir.x) return;
+  if (d.y !== 0 && d.y === -dir.y) return;
+  nextDir = d;
+});
+
+// ─── D-Pad button handler ─────────────────────────────────────────────────────
+const DPAD_MAP = {
+  up:    { x:  0, y: -1 },
+  down:  { x:  0, y:  1 },
+  left:  { x: -1, y:  0 },
+  right: { x:  1, y:  0 },
+};
+
+function dpadPress(btnDir) {
+  // Visual feedback
+  document.getElementById('btn-' + btnDir).classList.add('pressed');
+
+  if (!running || paused || !dir) return;
+  const d = DPAD_MAP[btnDir];
+  if (d.x !== 0 && d.x === -dir.x) return;   // prevent 180° reversal
+  if (d.y !== 0 && d.y === -dir.y) return;
+  nextDir = d;
+}
+
+function dpadRelease(btnDir) {
+  document.getElementById('btn-' + btnDir).classList.remove('pressed');
+}
+</script>
+</body>
+</html>
